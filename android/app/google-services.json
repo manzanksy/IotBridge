@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "995768673903",
+    "project_id": "iotbridge-f8d05",
+    "storage_bucket": "iotbridge-f8d05.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:995768673903:android:a912742b3adc086c6dcf9a",
+        "android_client_info": {
+          "package_name": "com.iotbridge.iotbridge"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD41JGcsOHOYl6U2tFIeYbL51Khqv_KNPM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
