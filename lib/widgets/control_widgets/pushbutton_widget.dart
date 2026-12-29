@@ -120,9 +120,9 @@ class _PushbuttonWidgetState extends State<PushbuttonWidget> {
                   ? null
                   : LinearGradient(
                       colors: _isPressed
-                          ? const [Color(0xFF7A52D8), Color(0xFF8C5FF0)]
+                          ? const [Color(0xFF3F78D4), Color(0xFF4E8AE6)]
                           : const [
-                              Color(0xFFB47BFF),
+                              Color(0xFF8AB8FF),
                               AppColors.primaryPurple,
                             ],
                       begin: Alignment.topCenter,
@@ -142,7 +142,7 @@ class _PushbuttonWidgetState extends State<PushbuttonWidget> {
               ? [
                   // 3D Bottom Bevel / Base Shadow
                   BoxShadow(
-                    color: const Color(0xFF5632A8),
+                    color: const Color(0xFF2E5EA8),
                     offset: const Offset(0, 5),
                     blurRadius: 0,
                   ),

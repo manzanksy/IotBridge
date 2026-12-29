@@ -19,8 +19,8 @@ class AppTheme {
         secondary: AppColors.primaryPurple,
         surface: AppColors.darkBackground,
         error: AppColors.accentRed,
-        onPrimary: AppColors.textPrimary,
-        onSecondary: AppColors.textPrimary,
+        onPrimary: Color(0xFF0B1220),
+        onSecondary: Color(0xFF0B1220),
         onSurface: AppColors.textPrimary,
         onError: AppColors.textPrimary,
       ),
@@ -67,7 +67,7 @@ class AppTheme {
       // Floating Action Button
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: AppColors.primaryPurple,
-        foregroundColor: AppColors.textPrimary,
+        foregroundColor: Color(0xFF0B1220),
         elevation: 8,
         shape: CircleBorder(),
       ),
