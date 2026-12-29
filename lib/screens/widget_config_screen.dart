@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/connection_provider.dart';
+import '../providers/data_provider.dart';
 import '../providers/widget_provider.dart';
 import '../models/widget_config.dart';
 import '../models/connection_config.dart';
@@ -879,12 +880,12 @@ class _WidgetConfigScreenState extends State<WidgetConfigScreen> {
           const SizedBox(height: 20),
           _buildTextField(
             controller: _customPayloadController,
-            label: 'Custom Payload (JSON) Ã¢â‚¬â€ opsional',
+            label: 'Custom Payload (JSON) - opsional',
             hint: '{"state": "on"}',
             maxLines: 4,
             validator: (value) {
               if (value == null || value.trim().isEmpty) {
-                return null; // Opsional Ã¢â‚¬â€ kosong = default {"state": "on"}
+                return null; // Opsional - kosong = default {"state": "on"}
               }
               try {
                 jsonDecode(value.trim());
@@ -897,7 +898,7 @@ class _WidgetConfigScreenState extends State<WidgetConfigScreen> {
           const SizedBox(height: 20),
           _buildTextField(
             controller: _releasePayloadController,
-            label: 'Release Payload (JSON) Ã¢â‚¬â€ opsional',
+            label: 'Release Payload (JSON) - opsional',
             hint: '{"value": 0}',
             maxLines: 4,
             validator: (value) {
@@ -960,20 +961,25 @@ class _WidgetConfigScreenState extends State<WidgetConfigScreen> {
           _buildTextField(
             controller: _unitController,
             label: 'Unit',
-            hint: 'e.g., Ã‚Â°C, %, rpm',
+            hint: 'e.g., °C, %, rpm',
           ),
         ];
     }
   }
 
-  /// Tunggu satu payload JSON dari Classic BT (timeout 6 detik)
+  /// Ambil payload JSON terbaru dari Classic BT. Stream-nya broadcast
+  /// (tidak simpan history), jadi pakai payload terakhir yang sudah
+  /// ditangkap service; baru fallback menunggu stream kalau belum ada.
   Future<Map<String, dynamic>?> _probeClassicBTPayload(
     ConnectionProvider connectionProvider,
   ) async {
+    final cached = connectionProvider.classicBTLastJsonPayload;
+    if (cached != null) return cached;
+
     try {
-      final message = await connectionProvider.classicBTDataStream
+      final message = await connectionProvider.classicBTLineStream
           .map((m) => m.trim())
-          .where((m) => m.startsWith('{'))
+          .where((m) => m.startsWith('{') && m.endsWith('}'))
           .first
           .timeout(const Duration(seconds: 6));
 
@@ -1022,17 +1028,19 @@ class _WidgetConfigScreenState extends State<WidgetConfigScreen> {
 
         // Probe payload asli dari endpoint
         final payload = await connectionProvider.fetchSensorOnce(endpoint);
-        if (payload.containsKey('temperature') &&
-            payload.containsKey('humidity')) {
+        debugPrint('[WidgetConfigScreen] WiFi Probe result: $payload');
+
+        if (DataProvider.isDualPayload(payload)) {
           _isDualValue = true;
-          _detectedMetric1 = 'temperature';
-          _detectedMetric2 = 'humidity';
-          _testResultMessage = 'Ã¢Å“â€œ Terdeteksi: Sensor Dual Value\n'
-              'Metrik 1: Suhu (Ã‚Â°C)\n'
+          final idKeys = payload.containsKey('suhu') && payload.containsKey('kelembapan');
+          _detectedMetric1 = idKeys ? 'suhu' : 'temperature';
+          _detectedMetric2 = idKeys ? 'kelembapan' : 'humidity';
+          _testResultMessage = '✓ Terdeteksi: Sensor Dual Value\n'
+              'Metrik 1: Suhu (°C)\n'
               'Metrik 2: Kelembapan (%)';
         } else {
           _isDualValue = false;
-          _testResultMessage = 'Ã¢Å“â€œ Terdeteksi: Sensor Single Value\n'
+          _testResultMessage = '✓ Terdeteksi: Sensor Single Value\n'
               'Widget akan menampilkan 1 gauge + chart';
         }
       } else {
@@ -1049,25 +1057,29 @@ class _WidgetConfigScreenState extends State<WidgetConfigScreen> {
             ? await _probeClassicBTPayload(connectionProvider)
             : await _probeBLEPayload(connectionProvider, characteristic);
 
-        if (payload != null &&
-            payload.containsKey('temperature') &&
-            payload.containsKey('humidity')) {
+        debugPrint('[WidgetConfigScreen] Probe result: $payload');
+        if (payload != null) {
+          debugPrint('[WidgetConfigScreen] Keys found: ${payload.keys.toList()}');
+        }
+
+        if (payload != null && DataProvider.isDualPayload(payload)) {
           _isDualValue = true;
-          _detectedMetric1 = 'temperature';
-          _detectedMetric2 = 'humidity';
-          _testResultMessage = 'Ã¢Å“â€œ Terdeteksi: Sensor Dual Value\n'
-              'Metrik 1: Suhu (Ã‚Â°C)\n'
+          final idKeys = payload.containsKey('suhu') && payload.containsKey('kelembapan');
+          _detectedMetric1 = idKeys ? 'suhu' : 'temperature';
+          _detectedMetric2 = idKeys ? 'kelembapan' : 'humidity';
+          _testResultMessage = '✓ Terdeteksi: Sensor Dual Value\n'
+              'Metrik 1: Suhu (°C)\n'
               'Metrik 2: Kelembapan (%)';
         } else {
           _isDualValue = false;
           _testResultMessage = mode == ConnectionMode.classicBT
-              ? 'Ã¢Å“â€œ Koneksi Classic Bluetooth OK\nSensor Single Value'
-              : 'Ã¢Å“â€œ Koneksi Bluetooth LE OK\nSensor Single Value';
+              ? '✓ Koneksi Classic Bluetooth OK\nSensor Single Value'
+              : '✓ Koneksi Bluetooth LE OK\nSensor Single Value';
         }
       }
     } catch (e) {
       _isDualValue = null;
-      _testResultMessage = 'Ã¢Å“â€” Test gagal: ${e.toString()}';
+      _testResultMessage = '[X] Test gagal: ${e.toString()}';
     } finally {
       if (mounted) {
         setState(() {
@@ -1134,7 +1146,7 @@ class _WidgetConfigScreenState extends State<WidgetConfigScreen> {
       // Add dual value detection result
       if (_isDualValue == null &&
           (mode == ConnectionMode.classicBT || mode == ConnectionMode.ble)) {
-        // Belum test Ã¢â‚¬â€ auto-probe payload asli saat save
+        // Belum test - auto-probe payload asli saat save
         final characteristic = _characteristicController.text.trim();
         Map<String, dynamic>? payload;
         try {
@@ -1146,12 +1158,11 @@ class _WidgetConfigScreenState extends State<WidgetConfigScreen> {
         } catch (e) {
           payload = null;
         }
-        if (payload != null &&
-            payload.containsKey('temperature') &&
-            payload.containsKey('humidity')) {
+        if (payload != null && DataProvider.isDualPayload(payload)) {
           _isDualValue = true;
-          _detectedMetric1 = 'temperature';
-          _detectedMetric2 = 'humidity';
+          final idKeys = payload.containsKey('suhu') && payload.containsKey('kelembapan');
+          _detectedMetric1 = idKeys ? 'suhu' : 'temperature';
+          _detectedMetric2 = idKeys ? 'kelembapan' : 'humidity';
         } else if (payload != null) {
           _isDualValue = false;
         }
@@ -1161,7 +1172,7 @@ class _WidgetConfigScreenState extends State<WidgetConfigScreen> {
         params['isDualValue'] = true;
         params['metric1'] = _detectedMetric1 ?? 'value1';
         params['metric2'] = _detectedMetric2 ?? 'value2';
-        params['unit1'] = 'Ã‚Â°C';
+        params['unit1'] = '°C';
         params['unit2'] = '%';
       } else if (_isDualValue == false) {
         params['isDualValue'] = false;

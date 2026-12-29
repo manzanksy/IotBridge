@@ -81,12 +81,16 @@ class ConnectionProvider extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   ConnectionConfig? get lastConfig => _lastConfig;
 
+  /// Status koneksi akurat: untuk Classic BT cek socket-nya juga, bukan hanya
+  /// flag state (socket bisa putus tanpa sempat mengubah state).
+  bool get isConnected =>
+      _state == ConnectionState.connected &&
+      (_mode != ConnectionMode.classicBT || _classicBTService.isConnected);
+
   List<DeviceInfo> get wifiDevices => _wifiDevices;
   List<BLEDeviceInfo> get bleDevices => _bleDevices;
   List<ClassicBTDeviceInfo> get classicBTDevices => _classicBTDevices;
   bool get isScanning => _isScanning;
-
-  bool get isConnected => _state == ConnectionState.connected;
   String? get connectedDeviceName {
     if (!isConnected || _lastConfig == null) return null;
     return _lastConfig!.getDisplayName();
@@ -98,6 +102,13 @@ class ConnectionProvider extends ChangeNotifier {
 
   /// Raw data stream dari Classic BT (satu pesan per event)
   Stream<String> get classicBTDataStream => _classicBTService.dataStream;
+
+  /// Stream baris lengkap dari Classic BT (dipisah newline, aman dari chunk pecah)
+  Stream<String> get classicBTLineStream => _classicBTService.lineStream;
+
+  /// Payload JSON terakhir yang diterima dari Classic BT (tanpa menunggu stream)
+  Map<String, dynamic>? get classicBTLastJsonPayload =>
+      _classicBTService.lastJsonPayload;
 
   /// Stream JSON dari characteristic BLE
   Stream<Map<String, dynamic>> bleJsonStream(String characteristicUuid) =>
@@ -270,6 +281,12 @@ class ConnectionProvider extends ChangeNotifier {
 
     try {
       await _classicBTService.connect(address);
+
+      // Socket bisa tertutup sesaat setelah connect (sebelum state di-set
+      // connected, sehingga event disconnect diabaikan). Cek di sini.
+      if (!_classicBTService.isConnected) {
+        throw Exception('Koneksi Classic BT langsung terputus setelah tersambung');
+      }
 
       _lastConfig = ConnectionConfig(
         mode: ConnectionMode.classicBT,

@@ -101,7 +101,7 @@ class DataProvider extends ChangeNotifier {
       try {
         final response = await _wifiService.sendGet(config.httpEndpoint!);
 
-        // Ã°Å¸â€Â DIAGNOSTIC LOG
+        // DIAGNOSTIC LOG
         debugPrint('[DataProvider] Raw response from ${config.httpEndpoint}: $response');
 
         // Try parse dual sensor first (DHT) kalau widget dikonfigurasi dual
@@ -109,7 +109,7 @@ class DataProvider extends ChangeNotifier {
           final dualData = _parseDualSensorData(config.id, response, config.params);
           if (dualData != null) {
             _emitDualData(dualData);
-            debugPrint('[DataProvider] Ã¢Å“â€œ Dual data emitted: ${dualData.value1} ${dualData.unit1}, ${dualData.value2} ${dualData.unit2}');
+            debugPrint('[DataProvider] [OK] Dual data emitted: ${dualData.value1} ${dualData.unit1}, ${dualData.value2} ${dualData.unit2}');
             return;
           }
         }
@@ -120,12 +120,12 @@ class DataProvider extends ChangeNotifier {
         if (data != null) {
           _emitData(data);
           await _databaseService.insertData(data);
-          debugPrint('[DataProvider] Ã¢Å“â€œ Data emitted: ${data.value} ${data.unit}');
+          debugPrint('[DataProvider] [OK] Data emitted: ${data.value} ${data.unit}');
         } else {
-          debugPrint('[DataProvider] Ã¢Å“â€” Parsing returned null');
+          debugPrint('[DataProvider] [X] Parsing returned null');
         }
       } catch (e) {
-        debugPrint('[DataProvider] Ã¢Å“â€” Polling error: $e');
+        debugPrint('[DataProvider] [X] Polling error: $e');
       }
     });
   }
@@ -144,7 +144,7 @@ class DataProvider extends ChangeNotifier {
               final dualData = _parseDualSensorData(config.id, json, config.params);
               if (dualData != null) {
                 _emitDualData(dualData);
-                debugPrint('[DataProvider] Ã¢Å“â€œ BLE Dual data: ${dualData.value1} ${dualData.unit1}, ${dualData.value2} ${dualData.unit2}');
+                debugPrint('[DataProvider] [OK] BLE Dual data: ${dualData.value1} ${dualData.unit1}, ${dualData.value2} ${dualData.unit2}');
                 return;
               }
             }
@@ -168,7 +168,9 @@ class DataProvider extends ChangeNotifier {
 
   void _startClassicBTMonitoring(WidgetConfig config) {
     try {
-      final subscription = _classicBTService.dataStream.listen((message) async {
+      // Pakai lineStream (baris lengkap hasil LineBuffer) supaya chunk JSON
+      // yang terpotong di tengah tidak membuat jsonDecode gagal.
+      final subscription = _classicBTService.lineStream.listen((message) async {
         // Parse JSON dari string yang diterima
         try {
           final json = jsonDecode(message) as Map<String, dynamic>;
@@ -178,7 +180,7 @@ class DataProvider extends ChangeNotifier {
             final dualData = _parseDualSensorData(config.id, json, config.params);
             if (dualData != null) {
               _emitDualData(dualData);
-              debugPrint('[DataProvider] Ã¢Å“â€œ Classic BT Dual data: ${dualData.value1} ${dualData.unit1}, ${dualData.value2} ${dualData.unit2}');
+              debugPrint('[DataProvider] [OK] Classic BT Dual data: ${dualData.value1} ${dualData.unit1}, ${dualData.value2} ${dualData.unit2}');
               return;
             }
           }
@@ -203,18 +205,18 @@ class DataProvider extends ChangeNotifier {
 
   // ==================== Control Commands ====================
 
-  /// Execute pushbutton command (press) Ã¢â‚¬â€ send custom payload
+  /// Execute pushbutton command (press) - send custom payload
   Future<void> executePushbutton(WidgetConfig config) async {
     if (config.type != WidgetType.pushbutton) {
       throw Exception('Not a pushbutton widget');
     }
 
-    // Payload opsional Ã¢â‚¬â€ default {"state": "on"} kalau user tidak isi
+    // Payload opsional - default {"state": "on"} kalau user tidak isi
     final payload = config.customPayload ?? const <String, dynamic>{'state': 'on'};
     await _sendPushbuttonPayload(config, payload);
   }
 
-  /// Release pushbutton Ã¢â‚¬â€ kirim release payload (dari config, atau diturunkan dari press payload)
+  /// Release pushbutton - kirim release payload (dari config, atau diturunkan dari press payload)
   Future<void> releasePushbutton(WidgetConfig config) async {
     if (config.type != WidgetType.pushbutton) {
       throw Exception('Not a pushbutton widget');
@@ -395,6 +397,15 @@ class DataProvider extends ChangeNotifier {
     return config.params?['isDualValue'] == true;
   }
 
+  /// Cek apakah payload JSON berisi pasangan nilai sensor dual (DHT).
+  /// Mendukung key Inggris (`temperature`/`humidity`) dan Indonesia
+  /// (`suhu`/`kelembapan`).
+  static bool isDualPayload(Map<String, dynamic> json) {
+    final hasEn = json.containsKey('temperature') && json.containsKey('humidity');
+    final hasId = json.containsKey('suhu') && json.containsKey('kelembapan');
+    return hasEn || hasId;
+  }
+
   /// Parse dual sensor data (DHT: temperature + humidity atau suhu + kelembapan)
   DualSensorData? _parseDualSensorData(
     String widgetId,
@@ -403,8 +414,7 @@ class DataProvider extends ChangeNotifier {
   ) {
     try {
       final hasEn = json.containsKey('temperature') && json.containsKey('humidity');
-      final hasId = json.containsKey('suhu') && json.containsKey('kelembapan');
-      if (!hasEn && !hasId) {
+      if (!isDualPayload(json)) {
         return null;
       }
 
@@ -446,14 +456,14 @@ class DataProvider extends ChangeNotifier {
     Map<String, dynamic>? params,
   ) {
     try {
-      // Ã°Å¸â€Â DIAGNOSTIC LOG
+      // DIAGNOSTIC LOG
       debugPrint('[DataProvider] Parsing JSON: $json');
       debugPrint('[DataProvider] Available keys: ${json.keys.toList()}');
 
       // Extract value from JSON (coba key "value", lalu "suhu" / "temperature")
       final dynamic valueRaw = json['value'] ?? json['suhu'] ?? json['temperature'];
       if (valueRaw == null) {
-        debugPrint('[DataProvider] Ã¢Å“â€” Key "value" not found');
+        debugPrint('[DataProvider] [X] Key "value" not found');
         return null;
       }
 
@@ -469,7 +479,7 @@ class DataProvider extends ChangeNotifier {
         unit: unit,
       );
     } catch (e) {
-      debugPrint('[DataProvider] Ã¢Å“â€” Parse error: $e');
+      debugPrint('[DataProvider] [X] Parse error: $e');
       return null;
     }
   }

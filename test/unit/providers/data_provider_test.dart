@@ -19,6 +19,9 @@ class _FakeClassicBTService extends ClassicBTService {
   @override
   Stream<String> get dataStream => controller.stream;
 
+  @override
+  Stream<String> get lineStream => controller.stream;
+
   void emit(String message) => controller.add(message);
 
   @override
@@ -77,6 +80,19 @@ void main() {
     expect(received.first.value2, 78.8);
 
     await sub.cancel();
+  });
+
+  test('isDualPayload mengenali key Indonesia dan Inggris', () {
+    expect(
+      DataProvider.isDualPayload({'suhu': 30.1, 'kelembapan': 65.0}),
+      isTrue,
+    );
+    expect(
+      DataProvider.isDualPayload({'temperature': 30.1, 'humidity': 65.0}),
+      isTrue,
+    );
+    expect(DataProvider.isDualPayload({'value': 25.5}), isFalse);
+    expect(DataProvider.isDualPayload({'suhu': 30.1}), isFalse);
   });
 
   test('widget single yang tersimpan isDualValue=false tetap dapat data suhu', () async {

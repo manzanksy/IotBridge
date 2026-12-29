@@ -36,6 +36,12 @@ class ClassicBTService {
 
   static const Duration _connectTimeout = Duration(seconds: 10);
 
+  /// Payload JSON terakhir yang diterima dari device. Stream broadcast tidak
+  /// menyimpan history, jadi widget config perlu ini untuk probe tanpa
+  /// menunggu siklus kirim ESP32 berikutnya.
+  Map<String, dynamic>? _lastJsonPayload;
+  Map<String, dynamic>? get lastJsonPayload => _lastJsonPayload;
+
   /// Check if connected
   bool get isConnected => _connection != null && _connection!.isConnected;
 
@@ -160,6 +166,7 @@ class ClassicBTService {
           _dataController.add(message);
           for (final line in _lineBuffer.addChunk(message)) {
             _lineController.add(line);
+            _lastJsonPayload = _tryDecodeJsonLine(line) ?? _lastJsonPayload;
           }
         },
         onDone: () {
@@ -189,6 +196,18 @@ class ClassicBTService {
     if (!_manualDisconnect) {
       debugPrint('[Classic BT] Unexpected disconnect detected');
       _connectionStateController.add(false);
+    }
+  }
+
+  /// Coba decode satu baris sebagai objek JSON; null kalau bukan JSON valid.
+  Map<String, dynamic>? _tryDecodeJsonLine(String line) {
+    final trimmed = line.trim();
+    if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return null;
+    try {
+      final decoded = jsonDecode(trimmed);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    } catch (_) {
+      return null;
     }
   }
 
